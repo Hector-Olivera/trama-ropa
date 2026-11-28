@@ -4,8 +4,9 @@ import { useAuth } from '../../admin/useAuth'
 import { useContent } from '../../content/ContentProvider'
 import { ZOOM_MIN, clampZoom, computeCanvasMetrics } from '../../lib/canvasMetrics'
 import { exportDesign, renderDesignBlob } from '../../lib/exportImage'
-import { isSupabaseConfigured } from '../../lib/env'
+import { TURNSTILE_SITE_KEY, isSupabaseConfigured } from '../../lib/env'
 import { scrollToId } from '../../lib/scrollToId'
+import { useTurnstile } from '../../lib/useTurnstile'
 import { mergeLoadedLayers, normalizeLayerStyles } from '../../lib/designLayers'
 import {
   deleteDesign,
@@ -58,6 +59,8 @@ export function EditorSection() {
     setPanel,
   } = useEditorProducts()
   const attachment = useDesignAttachment()
+  const turnstileRef = useRef<HTMLDivElement>(null)
+  const { execute: executeTurnstile, error: turnstileError } = useTurnstile(turnstileRef)
   const userAddedIds = useMemo(() => localProducts.map((item) => item.id), [localProducts])
 
   // El autosave se lee una sola vez y siembra el estado inicial. Hacerlo en un
@@ -259,26 +262,37 @@ export function EditorSection() {
     [attachment.attachments, designSnapshot],
   )
 
-  const handleAttach = useCallback(() => {
+  const handleAttach = useCallback(async () => {
     const stage = stageRef.current
     if (!stage || !product) return
-    void attachment.attach(
-      async () => {
-        const { blob } = await renderDesignBlob(
-          stage,
-          {
-            displayScale: metrics.scale,
-            offsetX: metrics.offsetX,
-            offsetY: metrics.offsetY,
-          },
-          product,
-          { scale: 3, format: 'png' },
-        )
-        return blob
-      },
-      designSnapshot,
-    )
-  }, [attachment, designSnapshot, metrics, product])
+    attachment.beginVerify()
+    try {
+      const token = await executeTurnstile()
+      await attachment.attach(
+        async () => {
+          const { blob } = await renderDesignBlob(
+            stage,
+            {
+              displayScale: metrics.scale,
+              offsetX: metrics.offsetX,
+              offsetY: metrics.offsetY,
+            },
+            product,
+            { scale: 3, format: 'png' },
+          )
+          return blob
+        },
+        token,
+        designSnapshot,
+      )
+    } catch (error) {
+      attachment.fail(
+        error instanceof Error
+          ? error.message
+          : 'No se pudo verificar que seas humano. Probá de nuevo.',
+      )
+    }
+  }, [attachment, designSnapshot, executeTurnstile, metrics, product])
 
   const handleDownload = useCallback(async () => {
     const stage = stageRef.current
@@ -580,7 +594,7 @@ export function EditorSection() {
                   onUndo={editor.undo}
                   onRedo={editor.redo}
                   onClear={editor.clearLayers}
-                  canAttach={isSupabaseConfigured()}
+                  canAttach={isSupabaseConfigured() && TURNSTILE_SITE_KEY.length > 0}
                   onAttach={handleAttach}
                   attachState={attachment.status}
                   attachmentCount={attachment.count}
@@ -591,6 +605,14 @@ export function EditorSection() {
                   onDownload={() => void handleDownload()}
                   isExporting={exporting}
                 />
+
+                <div ref={turnstileRef} className="mt-2 flex justify-end" />
+
+                {isSupabaseConfigured() && TURNSTILE_SITE_KEY.length > 0 && turnstileError && (
+                  <p role="alert" className="mt-2 text-[11px] text-brand-pink">
+                    {turnstileError}
+                  </p>
+                )}
 
                 {downloadError && (
                   <p role="alert" className="mt-2 text-[11px] text-brand-pink">

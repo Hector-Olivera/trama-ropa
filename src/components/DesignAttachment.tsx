@@ -4,13 +4,21 @@ import { uploadDesign } from '../lib/designUpload'
 
 export type Attachment = { url: string; previewUrl: string; signature?: string }
 
-export type AttachmentStatus = 'idle' | 'rendering' | 'uploading' | 'ready' | 'error'
+export type AttachmentStatus =
+  | 'idle'
+  | 'verifying'
+  | 'rendering'
+  | 'uploading'
+  | 'ready'
+  | 'error'
 
 export type DesignAttachmentValue = {
   attachments: Attachment[]
   status: AttachmentStatus
   error: string | null
-  attach: (render: () => Promise<Blob>, signature?: string) => Promise<void>
+  attach: (render: () => Promise<Blob>, turnstileToken: string, signature?: string) => Promise<void>
+  beginVerify: () => void
+  fail: (message: string) => void
   clear: () => void
   remove: (index: number) => void
   count: number
@@ -51,8 +59,18 @@ export function DesignAttachmentProvider({ children }: { children: ReactNode }) 
     setStatus('idle')
   }, [])
 
+  const beginVerify = useCallback(() => {
+    setStatus('verifying')
+    setError(null)
+  }, [])
+
+  const fail = useCallback((message: string) => {
+    setStatus('error')
+    setError(message)
+  }, [])
+
   const attach = useCallback(
-    async (render: () => Promise<Blob>, signature?: string) => {
+    async (render: () => Promise<Blob>, turnstileToken: string, signature?: string) => {
       if (signature) {
         const exists = attachments.some((item) => item.signature === signature)
         if (exists) {
@@ -71,7 +89,7 @@ export function DesignAttachmentProvider({ children }: { children: ReactNode }) 
       try {
         const blob = await render()
         setStatus('uploading')
-        const url = await uploadDesign(blob)
+        const url = await uploadDesign(blob, turnstileToken)
 
         const previewUrl = URL.createObjectURL(blob)
         previewUrlRef.current.push(previewUrl)
@@ -84,7 +102,11 @@ export function DesignAttachmentProvider({ children }: { children: ReactNode }) 
         setStatus('ready')
       } catch (cause) {
         console.error('No se pudo adjuntar el diseño:', cause)
-        setError('No se pudo preparar el diseño para el mail. Probá de nuevo.')
+        setError(
+          cause instanceof Error && cause.message
+            ? cause.message
+            : 'No se pudo preparar el diseño para el mail. Probá de nuevo.',
+        )
         setStatus('error')
       }
     },
@@ -97,11 +119,13 @@ export function DesignAttachmentProvider({ children }: { children: ReactNode }) 
       status,
       error,
       attach,
+      beginVerify,
+      fail,
       clear,
       remove,
       count: attachments.length,
     }),
-    [attachments, status, error, attach, clear, remove],
+    [attachments, status, error, attach, beginVerify, fail, clear, remove],
   )
 
   return <DesignAttachmentContext.Provider value={value}>{children}</DesignAttachmentContext.Provider>

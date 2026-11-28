@@ -53,7 +53,8 @@ export function EditorToolbar({
   isExporting,
 }: Props) {
   const atLimit = attachmentCount >= MAX_ATTACHMENTS
-  const attaching = attachState === 'rendering' || attachState === 'uploading'
+  const verifying = attachState === 'verifying'
+  const attaching = verifying || attachState === 'rendering' || attachState === 'uploading'
 
   const [tip, setTip] = useState<TipKind | null>(null)
   const [tipPosition, setTipPosition] = useState<TipPosition | null>(null)
@@ -184,9 +185,11 @@ export function EditorToolbar({
                   : 'border-brand-line bg-brand-surface text-brand-light hover:border-brand-cyan hover:text-brand-cyan'
               }`}
             >
-              {attaching
-                ? 'Preparando...'
-                : `Adjuntar al mail (${attachmentCount}/${MAX_ATTACHMENTS})`}
+              {verifying
+                ? 'Verificando...'
+                : attaching
+                  ? 'Preparando...'
+                  : `Adjuntar al mail (${attachmentCount}/${MAX_ATTACHMENTS})`}
             </button>
           )}
         </div>

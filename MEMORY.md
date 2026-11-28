@@ -201,21 +201,45 @@ cambia, se reescribe acá. `AGENTS.md` tiene las reglas de trabajo y los comando
 ## Supabase
 
 - Contenido en la tabla `site_content` (fila `id=1`, columna `content` jsonb) con RLS (lectura
-  pública, escritura autenticada). Imágenes en el bucket público `media`; la ref guardada es
-  la **URL pública**. Los diseños del editor siguen locales.
+  pública; escritura sólo admin con UID fijo **y** `aal2`). Imágenes en el bucket público
+  `media`; la ref guardada es la **URL pública**. Los diseños del editor van al bucket privado
+  `disenos` vía API serverless.
+- SQL de producción (UID `927871bb-e3c9-472b-80a3-8f94e844ad6c`) en
+  `docs/supabase-produccion.md`; el de dev queda en `docs/supabase-setup.local.md`.
 - Auth del admin con email fijo `VITE_ADMIN_EMAIL` + contraseña (el Login sólo pide la
-  contraseña y muestra el error real vía `mapAuthError`). Recuperación de contraseña **sólo**
-  desde el dashboard de Supabase (sin botón en la app).
+  contraseña y muestra el error real vía `mapAuthError`). **MFA TOTP obligatorio**: sin `aal2`
+  no entra al panel ni puede escribir. Cambio de contraseña desde el panel (mínimo 12, valida
+  la actual con un cliente efímero y cierra las otras sesiones). Recuperación **sólo** desde
+  el dashboard de Supabase (sin botón en la app).
 - `VITE_SUPABASE_URL` es la **Project URL** (`https://<ref>.supabase.co`), **sin** `/rest/v1`
   ni barra final: el SDK preserva el path del base y un `/rest/v1` rompe auth. Se arranca **de
   cero** en la nube (el primer guardado crea la fila).
-- Sin credenciales, la app sigue en local (localStorage + IndexedDB).
+- Sin credenciales, la app sigue en local (localStorage + IndexedDB) **sólo en desarrollo**.
+  En producción `store.ts` falla cerrado: no hay fallback silencioso a local.
+
+### Adjuntos y seguridad
+
+- **Turnstile** (cliente + `TURNSTILE_SECRET_KEY` en servidor) protege la subida de diseños.
+  **Upstash Redis** aplica rate limit por IP hasheada (10/hora, 30/día) con prefijo
+  `trama:${VERCEL_ENV}`. **DESIGN_HMAC_SECRET** firma el ticket de finalización.
+- Flujo: `POST /api/design-upload` (Turnstile + rate limit + URL firmada) → subida directa a
+  Storage → `POST /api/design-finalize` (PNG real, tamaño, ticket, URL firmada de 7 días).
+  `GET /api/design-cleanup` (cron diario 04:00, `CRON_SECRET`) borra objetos de más de 8 días.
+- `disenos` es privado y **sin policies**: sólo `service_role` desde la API. `media` es
+  público para lectura y escritura sólo admin `aal2`.
+- **Headers/CSP** en `vercel.json`: Turnstile, hCaptcha, Web3Forms y Supabase permitidos;
+  `/admin` con `noindex`; `/api` con `no-store`; HSTS, `nosniff`, `DENY`, Permissions-Policy.
+- La API no corre con `npm run dev`; para probarla localmente usar `vercel dev` o Preview.
+- hCaptcha del contacto se carga con el script de Web3Forms (`web3forms.com/client/script.js`)
+  y se activa en el dashboard de Web3Forms. Sin `h-captcha-response` el submit no llama a
+  Web3Forms.
 
 ## Contacto
 
 - El formulario usa **Web3Forms** (sin backend; `VITE_CONTACT_ACCESS_KEY`, pública, se lee vía
-  `CONTACT_ACCESS_KEY` de `lib/env.ts`). Sin esa variable el submit no llama a la API y muestra un
-  error claro. En Vercel tiene que estar en **Production y Preview** (Vite la hornea: redeploy).
+  `CONTACT_ACCESS_KEY` de `lib/env.ts`) + **hCaptcha** zero-config. Sin esa variable o sin
+  `h-captcha-response` el submit no llama a la API y muestra un error claro. En Vercel tiene
+  que estar en **Production y Preview** (Vite la hornea: redeploy).
   El card de email es un `mailto:` (abre el cliente de correo; el "elegí una app" es del SO, no un
   bug).
   Los diseños adjuntados viajan como **link firmado** en el cuerpo del mensaje; al enviar con
@@ -239,14 +263,17 @@ cambia, se reescribe acá. `AGENTS.md` tiene las reglas de trabajo y los comando
 
 ## Deploy
 
-- **Vercel**: SPA con rewrite de todas las rutas a `index.html` (`vercel.json`). Build
-  `npm run build`, output `dist`; las `VITE_*` se hornean en el build (cargarlas en el host).
-  Tras desplegar, la Site URL de Supabase Auth debe ser la URL del sitio.
+- **Vercel**: SPA con rewrite de todas las rutas (excepto `/api`) a `index.html` (`vercel.json`).
+  Build `npm run build`, output `dist`; las `VITE_*` se hornean en el build (cargarlas en el host).
+  Tras desplegar, la Site URL de Supabase Auth debe ser la URL del sitio. El `service_role` y
+  los secretos de Turnstile/Upstash/HMAC/cron van **sólo** en variables de servidor, nunca `VITE_`.
+  El cron diario está en `vercel.json` y usa `CRON_SECRET`.
 
 ## Limitaciones / deuda
 
 - Modo local: el candado del admin es del cliente (SHA-256 en localStorage, pass inicial
-  `trama`), **no es seguridad real**. Con Supabase la auth es real.
+  `trama`), **no es seguridad real**. Sólo se permite en desarrollo; producción sin Supabase
+  falla cerrada. Con Supabase la auth es real y MFA obligatorio.
 - `SiteContent.version` existe pero el merge no lo usa para migraciones.
 - Tests: `pool: 'threads'` (los forks timeoutean al iniciar workers en Windows); `jsdom` por
   archivo con docblock; las `VITE_*` van vacías en `vitest.config.ts` para que `.env.local`

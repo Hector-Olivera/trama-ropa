@@ -1,31 +1,41 @@
 import { getSupabaseClient } from './supabase'
 
 const BUCKET = 'disenos'
-const SIGNED_TTL_SECONDS = 7 * 24 * 3600
 
-/**
- * Sube el diseño a un bucket privado y devuelve una URL firmada de 7 dias.
- *
- * Web3Forms no admite adjuntos en el plan gratuito, asi que en vez de mandar el
- * archivo le mandamos este enlace al mail. El bucket es privado: sin la firma,
- * nadie conoce la URL puede abrirlo.
- */
-export async function uploadDesign(blob: Blob): Promise<string> {
-  const client = await getSupabaseClient()
-  if (!client) throw new Error('Supabase no esta configurado.')
+type PreparedUpload = {
+  path: string
+  token: string
+  ticket: string
+}
 
-  const path = `diseno-${crypto.randomUUID()}.png`
-  const { error } = await client.storage.from(BUCKET).upload(path, blob, {
-    contentType: blob.type || 'image/png',
-    upsert: false,
+async function postJson<T>(url: string, body: unknown): Promise<T> {
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify(body),
   })
+  const data = (await response.json().catch(() => ({}))) as { error?: unknown }
+  if (!response.ok) {
+    const message = typeof data.error === 'string' ? data.error : 'No se pudo completar la subida.'
+    throw new Error(message)
+  }
+  return data as T
+}
+
+export async function uploadDesign(blob: Blob, turnstileToken: string): Promise<string> {
+  const prepared = await postJson<PreparedUpload>('/api/design-upload', { turnstileToken })
+
+  const client = await getSupabaseClient()
+  if (!client) throw new Error('Supabase no está configurado.')
+
+  const { error } = await client.storage
+    .from(BUCKET)
+    .uploadToSignedUrl(prepared.path, prepared.token, blob, { contentType: 'image/png' })
   if (error) throw error
 
-  const { data, error: signError } = await client.storage
-    .from(BUCKET)
-    .createSignedUrl(path, SIGNED_TTL_SECONDS)
-  if (signError) throw signError
-  if (!data?.signedUrl) throw new Error('No se pudo generar el enlace del diseño.')
-
-  return data.signedUrl
+  const finalized = await postJson<{ url: string }>('/api/design-finalize', {
+    path: prepared.path,
+    ticket: prepared.ticket,
+  })
+  return finalized.url
 }

@@ -55,6 +55,8 @@ function attachmentValue(overrides: Partial<DesignAttachmentValue> = {}): Design
     status: 'ready',
     error: null,
     attach: vi.fn(async () => {}),
+    beginVerify: vi.fn(),
+    fail: vi.fn(),
     clear: vi.fn(),
     remove: vi.fn(),
     count: attachments.length,

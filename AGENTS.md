@@ -84,9 +84,11 @@ src/
                RichTitle, editor/*
   lib/       storage.ts, blobReferences.ts, env.ts, supabase.ts, useEditor.ts,
              useHistory.ts, useElementSize.ts, exportImage.ts, images.ts,
-             canvasMetrics.ts, imageFilters.ts
+             canvasMetrics.ts, imageFilters.ts, turnstile.ts, hcaptcha.ts
   data/      products.ts (DEFAULT_PRODUCTS)
   types.ts   tipos del editor (Layer, Design, ProductView)
+api/         design-upload.ts, design-finalize.ts, design-cleanup.ts, _lib/*
+             (Vercel Functions: Turnstile, Upstash, HMAC, service_role)
 ```
 
 ## Seam de datos (clave para el roadmap)

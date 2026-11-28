@@ -9,7 +9,7 @@
  * `uploadMedia` / `removeMedia` / `resolveMediaSrc` / `cleanupMedia` / `isBlobRef`.
  */
 import { isBlobRef } from '../lib/blobReferences'
-import { isSupabaseConfigured } from '../lib/env'
+import { isLocalModeAllowed, isSupabaseConfigured } from '../lib/env'
 import { getSupabaseClient } from '../lib/supabase'
 import type { ContentDriver } from './driver'
 import { localDriver } from './drivers/local'
@@ -23,6 +23,9 @@ async function activeDriver(): Promise<ContentDriver> {
     const client = await getSupabaseClient()
     if (client) return createSupabaseDriver(client)
   }
+  if (!isLocalModeAllowed()) {
+    throw new Error('Supabase no está configurado en producción.')
+  }
   return localDriver
 }
 
@@ -32,6 +35,7 @@ export async function loadContent(): Promise<SiteContent> {
     if (raw == null) return DEFAULT_CONTENT
     return normalizeContent(mergeContent(DEFAULT_CONTENT, raw))
   } catch (error) {
+    if (!isLocalModeAllowed()) throw error
     console.warn('No se pudo leer el contenido, uso los defaults:', error)
     return DEFAULT_CONTENT
   }

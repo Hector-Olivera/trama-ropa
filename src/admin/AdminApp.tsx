@@ -11,6 +11,7 @@ import {
 } from 'react-router-dom'
 import { Login } from './Login'
 import { AdminNotFound } from './AdminNotFound'
+import { MfaScreen } from './MfaScreen'
 import { useAuth } from './useAuth'
 import { useDraft } from './useDraft'
 import { BrandNavPanel } from './panels/BrandNavPanel'
@@ -48,9 +49,9 @@ type DashboardContext = PanelProps & {
 }
 
 export function AdminApp() {
-  const { isAuthed, loading, login, logout, changePassword, hasCustomPassword } = useAuth()
+  const auth = useAuth()
 
-  if (loading) {
+  if (auth.loading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-brand-black">
         <p className="text-xs font-bold uppercase tracking-widest text-brand-cyan">Cargando...</p>
@@ -58,14 +59,30 @@ export function AdminApp() {
     )
   }
 
-  if (!isAuthed) {
-    return <Login onSubmit={login} hasCustomPassword={hasCustomPassword} />
+  if (auth.status === 'error') {
+    return <AuthError message={auth.error} onLogout={auth.logout} />
+  }
+
+  if (auth.status === 'mfa-enroll' || auth.status === 'mfa-challenge') {
+    return (
+      <MfaScreen
+        mode={auth.status}
+        challenge={auth.challenge}
+        onEnroll={auth.enrollMfa}
+        onVerify={auth.verifyMfa}
+        onLogout={auth.logout}
+      />
+    )
+  }
+
+  if (!auth.isAuthed) {
+    return <Login onSubmit={auth.login} hasCustomPassword={auth.hasCustomPassword} />
   }
 
   return (
     <Routes>
       <Route
-        element={<Dashboard onLogout={logout} onChangePassword={changePassword} />}
+        element={<Dashboard onLogout={auth.logout} onChangePassword={auth.changePassword} />}
       >
         <Route index element={<Navigate to={DEFAULT_SLUG} replace />} />
         {PANELS.map((entry) => (
@@ -258,8 +275,8 @@ function ChangePasswordForm({
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
-    if (next.length < 4) {
-      setMessage({ ok: false, text: 'La nueva contraseña debe tener al menos 4 caracteres.' })
+    if (next.length < 12) {
+      setMessage({ ok: false, text: 'La nueva contraseña debe tener al menos 12 caracteres.' })
       return
     }
     if (next !== confirm) {
@@ -329,5 +346,25 @@ function ChangePasswordForm({
         </button>
       </div>
     </form>
+  )
+}
+
+function AuthError({ message, onLogout }: { message: string | null; onLogout: () => void }) {
+  return (
+    <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-brand-black px-4 text-center">
+      <p className="text-sm font-bold uppercase tracking-widest text-brand-pink">
+        No se pudo iniciar el panel
+      </p>
+      <p className="max-w-md text-xs leading-relaxed text-brand-muted">
+        {message ?? 'Revisá la configuración de Supabase e intentá de nuevo.'}
+      </p>
+      <button
+        type="button"
+        onClick={onLogout}
+        className="rounded border border-brand-line px-3 py-2 text-[11px] font-semibold text-brand-muted transition hover:border-brand-pink hover:text-brand-pink"
+      >
+        Cerrar sesión
+      </button>
+    </div>
   )
 }

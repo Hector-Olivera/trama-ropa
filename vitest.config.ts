@@ -14,6 +14,7 @@ export default defineConfig({
       VITE_SUPABASE_ANON_KEY: '',
       VITE_ADMIN_EMAIL: '',
       VITE_CONTACT_ACCESS_KEY: 'test-access-key',
+      VITE_TURNSTILE_SITE_KEY: '',
     },
   },
 })

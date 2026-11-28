@@ -1,5 +1,6 @@
 import { useContent } from '../content/ContentProvider'
 import { CONTACT_ACCESS_KEY } from '../lib/env'
+import { loadHCaptchaScript, resetHCaptcha } from '../lib/hcaptcha'
 import { RichTitle } from './RichTitle'
 import { useDesignAttachment } from './DesignAttachment'
 import { useEffect, useRef, useState } from 'react'
@@ -25,11 +26,22 @@ export function Contact() {
     [],
   )
 
+  useEffect(() => {
+    loadHCaptchaScript()
+  }, [])
+
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (sending) return
     if (!CONTACT_ACCESS_KEY) {
       setErr('El formulario no está configurado. Probá de nuevo o escribinos por WhatsApp.')
+      return
+    }
+    const captchaToken = event.currentTarget.querySelector<HTMLTextAreaElement>(
+      'textarea[name="h-captcha-response"]',
+    )?.value
+    if (!captchaToken) {
+      setErr('Completá la verificación de seguridad para enviar.')
       return
     }
     setSending(true)
@@ -72,6 +84,7 @@ export function Contact() {
     } catch {
       setErr('No se pudo enviar. Probá de nuevo o escribinos por WhatsApp.')
     } finally {
+      resetHCaptcha()
       setSending(false)
     }
   }
@@ -245,6 +258,15 @@ export function Contact() {
               ))}
             </div>
           )}
+
+          <div className="h-[67px] w-[258px] overflow-hidden">
+            <div
+              className="h-captcha origin-top-left scale-[0.85]"
+              data-captcha="true"
+              data-theme="dark"
+              data-size="normal"
+            />
+          </div>
 
           <button
             type="submit"

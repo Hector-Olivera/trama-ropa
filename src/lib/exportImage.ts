@@ -92,8 +92,22 @@ export async function renderDesignBlob(
   }
 }
 
-function dataUrlToBlob(dataUrl: string): Promise<Blob> {
-  return fetch(dataUrl).then((response) => response.blob())
+function dataUrlToBlob(dataUrl: string): Blob {
+  const comma = dataUrl.indexOf(',')
+  if (comma < 0) throw new Error('No se pudo exportar la imagen.')
+
+  const header = dataUrl.slice(0, comma)
+  const base64 = dataUrl.slice(comma + 1)
+  if (!header.endsWith(';base64')) throw new Error('No se pudo exportar la imagen.')
+
+  const mime = header.slice(5, -7) || 'image/png'
+  const binary = atob(base64)
+  const bytes = new Uint8Array(binary.length)
+  for (let index = 0; index < binary.length; index += 1) {
+    bytes[index] = binary.charCodeAt(index)
+  }
+
+  return new Blob([bytes], { type: mime })
 }
 
 /**

@@ -24,6 +24,8 @@ function attachmentValue(overrides: Partial<DesignAttachmentValue> = {}): Design
     status: 'ready',
     error: null,
     attach: vi.fn(async () => {}),
+    beginVerify: vi.fn(),
+    fail: vi.fn(),
     clear: vi.fn(),
     remove: vi.fn(),
     count: attachments.length,
@@ -47,13 +49,44 @@ function renderContact(attachment?: DesignAttachmentValue) {
   )
 }
 
+function fillCaptcha(token = 'captcha-test') {
+  const form = screen.getByRole('button', { name: 'Enviar consulta' }).closest('form')
+  if (!form) throw new Error('No se encontró el formulario.')
+  let field = form.querySelector<HTMLTextAreaElement>('textarea[name="h-captcha-response"]')
+  if (!field) {
+    field = document.createElement('textarea')
+    field.name = 'h-captcha-response'
+    form.appendChild(field)
+  }
+  field.value = token
+}
+
 async function fillForm(message: string) {
   fireEvent.change(await screen.findByLabelText('Nombre'), { target: { value: 'Juan' } })
   fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'juan@test.com' } })
   fireEvent.change(screen.getByLabelText('¿Qué necesitás?'), { target: { value: message } })
+  fillCaptcha()
 }
 
 describe('Contact', () => {
+  it('bloquea el envío sin la verificación de hCaptcha', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+
+    renderContact()
+
+    fireEvent.change(await screen.findByLabelText('Nombre'), { target: { value: 'Juan' } })
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'juan@test.com' } })
+    fireEvent.change(screen.getByLabelText('¿Qué necesitás?'), {
+      target: { value: '20 remeras' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar consulta' }))
+
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toContain('verificación de seguridad')
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
   it('envía el formulario a Web3Forms y muestra confirmación', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       json: async () => ({ success: true }),

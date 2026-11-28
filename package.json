@@ -16,7 +16,7 @@
     "assets": "node scripts/optimize-assets.mjs"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.118.0",
+    "@supabase/supabase-js": "^2.119.2",
     "@upstash/ratelimit": "^2.2.2",
     "@upstash/redis": "^1.41.1",
     "clsx": "^2.1.1",

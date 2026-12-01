@@ -75,10 +75,11 @@ on conflict (id) do update set
 ### `disenos` — adjuntos del editor
 
 Bucket privado, sólo accesible por la API con `service_role`. No lleva policies.
+Guarda el PNG del diseño y hasta 4 logos originales (PNG/JPG/WEBP).
 
 ```sql
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('disenos', 'disenos', false, 10485760, array['image/png'])
+values ('disenos', 'disenos', false, 10485760, array['image/png', 'image/jpeg', 'image/webp'])
 on conflict (id) do update set
   public = excluded.public,
   file_size_limit = excluded.file_size_limit,
@@ -187,8 +188,9 @@ Comprobar el flujo real:
 2. Guardar un cambio; la fila `id = 1` de `site_content` debe actualizar
    `updated_at`.
 3. Subir una imagen; debe aparecer en **Storage → media**.
-4. Adjuntar un diseño desde el editor; debe aparecer en **Storage → disenos** y
-   el mail debe llevar el enlace firmado.
+4. Adjuntar un diseño desde el editor; debe aparecer en **Storage → disenos** un
+   `diseno-*.png` y, si usaste logos, archivos `logo-*.png|jpg|webp`. El mail debe
+   llevar el enlace firmado del diseño y de cada logo.
 5. Enviar el formulario de contacto con hCaptcha.
 
 ## 5. Variables de Vercel

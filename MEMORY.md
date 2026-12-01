@@ -167,7 +167,8 @@ cambia, se reescribe acá. `AGENTS.md` tiene las reglas de trabajo y los comando
   encabezado de Capas muestra `n/12` y lo resalta en `brand-cyan` al llegar, y `LogoUploader`
   recibe `remaining`/`onLimitReached` (recorta archivos de un drop). El aviso bajo los botones
   ("Llegaste al límite de 12 capas…") aparece sólo al intentar agregar de más; las capas
-  ocultas **también cuentan**. Los logos locales siguen **sin** viajar a Supabase.
+  ocultas **también cuentan**. Los logos viven en IndexedDB local; al adjuntar, sólo los
+  logos **visibles** viajan a Supabase, junto con el diseño.
 - **"Mis diseños" (`SavedDesigns`, extraído de `EditorSection`)**: las tarjetas tienen hover
   cyan y la **cargada queda resaltada** (`aria-current`, borde/fondo cyan) aunque se edite; el
   diseño activo vive en `EditorProducts` (`activeDesignId`) y **se suelta solo al cambiar de
@@ -222,14 +223,31 @@ cambia, se reescribe acá. `AGENTS.md` tiene las reglas de trabajo y los comando
 - **Turnstile** (cliente + `TURNSTILE_SECRET_KEY` en servidor) protege la subida de diseños.
   **Upstash Redis** aplica rate limit por IP hasheada (10/hora, 30/día) con prefijo
   `trama:${VERCEL_ENV}`. **DESIGN_HMAC_SECRET** firma el ticket de finalización.
-- Flujo: `POST /api/design-upload` (Turnstile + rate limit + URL firmada) → subida directa a
-  Storage → `POST /api/design-finalize` (PNG real, tamaño, ticket, URL firmada de 7 días).
+  Development usa el par de prueba; Preview necesita un widget real asociado a un
+  hostname estable (Cloudflare no admite wildcards) o puede quedar con claves de prueba
+  sólo si es interno; Production debe tener su propio par real. No mezclar site key y
+  secret de widgets distintos.
+- Flujo: `POST /api/design-upload` (Turnstile + rate limit + URLs firmadas para diseño y logos)
+  → subida directa a Storage → `POST /api/design-finalize` (firma real PNG/JPEG/WEBP, tamaño
+  real por archivo y total de 30 MB, ticket, URLs firmadas de 7 días).
   `GET /api/design-cleanup` (cron diario 04:00, `CRON_SECRET`) borra objetos de más de 8 días.
+- **Logos originales**: `LogoUploader` guarda el archivo tal cual en IndexedDB
+  (`originalSrc`) y un PNG optimizado a ≤1600 px para el canvas. Al adjuntar se envían hasta
+  **4 logos visibles únicos** por diseño, sin previews en el formulario y con links separados
+  en el mail. El diseño adjunto sale a **1x**; la descarga sigue a **3x**. Diseños viejos sin
+  `originalSrc` usan el PNG optimizado como fallback. El captcha de Turnstile es un overlay
+  fijo abajo a la derecha.
 - `disenos` es privado y **sin policies**: sólo `service_role` desde la API. `media` es
   público para lectura y escritura sólo admin `aal2`.
 - **Headers/CSP** en `vercel.json`: Turnstile, hCaptcha, Web3Forms y Supabase permitidos;
   `/admin` con `noindex`; `/api` con `no-store`; HSTS, `nosniff`, `DENY`, Permissions-Policy.
-- La API no corre con `npm run dev`; para probarla localmente usar `vercel dev` o Preview.
+- La API no corre con `npm run dev`; para probarla localmente usar `npm run dev:full`
+  (`vercel dev`) o Preview, siguiendo `docs/pruebas-locales.local.md`.
+- En Windows, Vercel CLI 68 crea symlinks en el cache del builder y falla con `EPERM`
+  sin Developer Mode. `scripts/dev-full.mjs` usa la CLI local (`vercel` en
+  devDependencies) e inyecta `scripts/win-symlink-patch.cjs`, que cae a junction en
+  Windows. Si el cache quedó corrupto, borrar `%LOCALAPPDATA%\com.vercel.cli\Cache\builders-vlt`
+  y reintentar.
 - hCaptcha del contacto se carga con el script de Web3Forms (`web3forms.com/client/script.js`)
   y se activa en el dashboard de Web3Forms. Sin `h-captcha-response` el submit no llama a
   Web3Forms.
@@ -263,7 +281,10 @@ cambia, se reescribe acá. `AGENTS.md` tiene las reglas de trabajo y los comando
 
 ## Deploy
 
-- **Vercel**: SPA con rewrite de todas las rutas (excepto `/api`) a `index.html` (`vercel.json`).
+- **Vercel**: SPA con rewrite de rutas a `index.html` (`vercel.json`). El rewrite excluye
+  `/api`, `/src`, `@vite`/`@react-refresh`/`@fs`/`@id`, `node_modules`, `__vite` y archivos
+  con extensión; si no, `vercel dev` devuelve HTML para los módulos y Vite falla con
+  `Failed to parse source for import analysis`.
   Build `npm run build`, output `dist`; las `VITE_*` se hornean en el build (cargarlas en el host).
   Tras desplegar, la Site URL de Supabase Auth debe ser la URL del sitio. El `service_role` y
   los secretos de Turnstile/Upstash/HMAC/cron van **sólo** en variables de servidor, nunca `VITE_`.

@@ -14,6 +14,7 @@ IndexedDB), sin backend todavía.
 
 ```bash
 npm run dev        # dev server, http://localhost:5173
+npm run dev:full   # Vite + Vercel Functions, http://localhost:3000
 npx tsc -b         # typecheck (app + node + tests)
 npm run lint       # ESLint
 npm test           # Vitest (una corrida)
@@ -24,6 +25,10 @@ npm run preview    # sirve dist, http://localhost:4173
 
 **Antes de dar una tarea por terminada**: `npx tsc -b`, `npm run lint`,
 `npm test` y `npm run build` deben pasar sin errores. Hay que verificar, no asumir.
+
+Para probar las Vercel Functions y los adjuntos en local: `npm run dev:full`
+(`vercel dev`) y seguir `docs/pruebas-locales.local.md`. `npm run dev` no sirve `/api`.
+En Windows, `dev:full` aplica un workaround de symlinks; no usar `npx vercel dev` directo.
 
 ## Git
 

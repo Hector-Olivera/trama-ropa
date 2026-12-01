@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { MAX_DESIGN_ATTACHMENTS } from '../../lib/attachmentLimits'
 import type { AttachmentStatus } from '../DesignAttachment'
 
 type TipKind = 'limit' | 'save-first' | 'limit-save' | 'attached'
@@ -25,12 +26,11 @@ type Props = {
 }
 
 const GLOW_DURATION = 3000
-const MAX_ATTACHMENTS = 2
 
 const TIP_TEXT: Record<TipKind, string> = {
-  limit: 'Solo se pueden adjuntar 2 archivos',
+  limit: `Solo se pueden adjuntar ${MAX_DESIGN_ATTACHMENTS} archivos`,
   'save-first': 'Debes guardar tu diseño primero',
-  'limit-save': 'Solo podés adjuntar 2 archivos, pero podés guardarlo para enviarlo después',
+  'limit-save': `Solo podés adjuntar ${MAX_DESIGN_ATTACHMENTS} archivos, pero podés guardarlo para enviarlo después`,
   attached: 'Este diseño ya está adjuntado',
 }
 
@@ -52,7 +52,7 @@ export function EditorToolbar({
   onDownload,
   isExporting,
 }: Props) {
-  const atLimit = attachmentCount >= MAX_ATTACHMENTS
+  const atLimit = attachmentCount >= MAX_DESIGN_ATTACHMENTS
   const verifying = attachState === 'verifying'
   const attaching = verifying || attachState === 'rendering' || attachState === 'uploading'
 
@@ -189,7 +189,7 @@ export function EditorToolbar({
                 ? 'Verificando...'
                 : attaching
                   ? 'Preparando...'
-                  : `Adjuntar al mail (${attachmentCount}/${MAX_ATTACHMENTS})`}
+                  : `Adjuntar al mail (${attachmentCount}/${MAX_DESIGN_ATTACHMENTS})`}
             </button>
           )}
         </div>

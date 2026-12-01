@@ -48,6 +48,7 @@ function attachmentValue(overrides: Partial<DesignAttachmentValue> = {}): Design
     {
       url: 'https://supabase.test/sign/diseno-abc.png?t=firma',
       previewUrl: 'blob:preview',
+      logos: [],
     },
   ]
   return {

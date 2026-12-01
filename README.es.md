@@ -66,7 +66,8 @@ Las capturas viven en `docs/screenshots/` y quedan fuera de `public/` a propósi
 - Undo/redo, atajos de teclado, zoom de 100% a 300% y navegación con paneo/scroll.
 - Autoguardado, hasta 12 diseños con nombre y flujo "guardar como nuevo".
 - Exportación PNG a 3x, disponible para admins logueados.
-- Adjuntar hasta dos diseños al formulario de contacto cuando Supabase está configurado.
+- Adjuntar hasta dos diseños al formulario de contacto cuando Supabase está configurado, cada uno con hasta cuatro logos visibles en su formato original PNG/JPEG/WEBP.
+- Flujo de adjuntos protegido con Turnstile y captcha fijo, sin alterar el layout.
 
 ### Panel de administración
 
@@ -84,6 +85,24 @@ Las capturas viven en `docs/screenshots/` y quedan fuera de `public/` a propósi
 - Los diseños del editor siguen siendo locales al navegador en ambos modos.
 - Los valores por defecto y la lógica de merge mantienen el sitio usable cuando faltan datos guardados o están incompletos.
 - La limpieza de blobs elimina la media que ya no referencian el contenido ni los diseños guardados.
+
+## Seguridad
+
+El sitio desplegado usa autenticación con Supabase y controles del lado del servidor. El modo local sigue siendo exclusivo para desarrollo.
+
+- El acceso al panel usa Supabase Auth con MFA. Las escrituras de contenido están protegidas por RLS y una verificación de admin; el navegador sólo recibe claves públicas de Supabase.
+- La service-role key, el secreto de Turnstile, el token de Redis, el secreto de firma de subidas y el secreto del cron viven sólo en variables de servidor de Vercel. Nunca llegan al navegador.
+- Los adjuntos del contacto exigen Turnstile y rate limiting del lado del servidor. El bucket de diseños es privado, las subidas usan URLs firmadas de corta duración, el servidor revalida el tipo y tamaño reales de cada archivo, los links de descarga vencen y los objetos abandonados se limpian periódicamente.
+- Las respuestas incluyen CSP, HSTS, `nosniff`, bloqueo de frames y una Permissions Policy restrictiva. `/admin` además lleva `noindex`.
+- En modo local, la contraseña del admin es sólo una comodidad de desarrollo. Un despliegue de producción sin Supabase falla cerrado en vez de caer a la autenticación local.
+
+### Entornos de Turnstile
+
+- **Desarrollo/local:** usar el par de claves de prueba de Cloudflare. Siempre pasa y no debe llegar a Production; en Preview sólo es aceptable para previews internos, como se describe abajo.
+- **Preview:** usar un par real de un widget separado de Preview asociado a un hostname estable de preview, o mantener las claves de prueba sólo si el preview es interno y se acepta que el captcha queda efectivamente deshabilitado. Nunca reutilizar el par de Production.
+- **Production:** usar un par real dedicado, sólo para el hostname de producción.
+
+Cloudflare autoriza hostnames completamente calificados y sus subdominios; no admite wildcards. Mezclar site key y secret de widgets distintos hace fallar la verificación. Si un despliegue de Production recibe la site key de Preview, el widget puede rechazar el hostname de producción y bloquear los adjuntos; si recibe claves de prueba, la protección anti-bot queda desactivada.
 
 ## Stack técnico
 
@@ -114,6 +133,8 @@ public/
   products/    mockups de prendas por defecto
 scripts/
   optimize-assets.mjs
+  dev-full.mjs
+  win-symlink-patch.cjs
 ```
 
 El seam de datos es deliberadamente pequeño:
@@ -146,6 +167,8 @@ Para habilitar Supabase o el formulario de contacto, copiá el archivo de ejempl
 cp .env.example .env.local
 ```
 
+`npm run dev` sólo sirve el frontend de Vite. Para probar los adjuntos del formulario y las Vercel Functions en local, usá `npm run dev:full` (ver [Pruebas locales full-stack](#pruebas-locales-full-stack)).
+
 ### Acceso al panel de administración
 
 1. Levantá la app.
@@ -163,8 +186,11 @@ cp .env.example .env.local
 | `VITE_SUPABASE_ANON_KEY` | No | Anon key pública de Supabase usada por el cliente del navegador. |
 | `VITE_ADMIN_EMAIL` | Con Supabase | Email fijo de la única cuenta admin. El login sólo pide la contraseña. |
 | `VITE_CONTACT_ACCESS_KEY` | No | Access key pública de Web3Forms para el formulario de contacto. |
+| `VITE_TURNSTILE_SITE_KEY` | Para adjuntos | Site key pública de Cloudflare Turnstile. Las pruebas locales full-stack pueden usar la clave de prueba. |
 
 Sin las variables de Supabase, la app corre en modo local-first. Todas las `VITE_*` se incluyen en el build, así que los cambios requieren un nuevo despliegue.
+
+Las variables de servidor (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `TURNSTILE_SECRET_KEY`, `UPSTASH_*`, `DESIGN_HMAC_SECRET`, `CRON_SECRET`) las leen las Vercel Functions. Para `npm run dev:full`, se configuran en el entorno **Development** de Vercel; nunca llevan prefijo `VITE_`.
 
 ## Modos de datos
 
@@ -181,7 +207,7 @@ Sin las variables de Supabase, la app corre en modo local-first. Todas las `VITE
 - El contenido se guarda como JSONB en la tabla `site_content`.
 - La media subida se guarda en el bucket público `media` y se referencia por URL pública.
 - La autenticación del admin usa Supabase Auth con `VITE_ADMIN_EMAIL`.
-- Los diseños adjuntos al formulario de contacto se suben antes de enviar.
+- Los diseños adjuntos al formulario se suben antes de enviar a un bucket privado `disenos` mediante la API; el mail recibe links firmados que vencen.
 - El modo se selecciona automáticamente cuando están presentes las dos variables de Supabase.
 
 ## Scripts
@@ -189,6 +215,7 @@ Sin las variables de Supabase, la app corre en modo local-first. Todas las `VITE
 | Comando | Descripción |
 | --- | --- |
 | `npm run dev` | Inicia el servidor de desarrollo de Vite. |
+| `npm run dev:full` | Inicia Vite más las Vercel Functions con `vercel dev`. |
 | `npm run build` | Ejecuta `tsc -b` y genera el bundle de producción. |
 | `npm run preview` | Sirve el build de producción en `http://localhost:4173`. |
 | `npm run lint` | Ejecuta ESLint. |
@@ -197,12 +224,28 @@ Sin las variables de Supabase, la app corre en modo local-first. Todas las `VITE
 | `npm run assets` | Reoptimiza las imágenes originales hacia `public/`. |
 | `npx tsc -b` | Typecheck de la app, la config de node y los tests. |
 
+## Pruebas locales full-stack
+
+`npm run dev:full` levanta Vite y las Vercel Functions para probar el flujo de adjuntos sin desplegar. El repo ya está vinculado al proyecto de Vercel; si la CLI pide autenticación, ejecutá `npx vercel login` una vez.
+
+En Windows, `dev:full` aplica un workaround local para que la CLI de Vercel no requiera Developer Mode. La primera corrida puede tardar varios minutos mientras se instala el cache del builder.
+
+1. En Vercel, configurá estas variables **sólo para Development**: credenciales del proyecto Supabase dev, el secreto de Turnstile de prueba, `UPSTASH_*`, `DESIGN_HMAC_SECRET` y `CRON_SECRET`.
+2. En `.env.development.local`, mantené los valores públicos del proyecto dev y agregá `VITE_TURNSTILE_SITE_KEY` con la site key de prueba.
+3. Ejecutá `npm run dev:full` y abrí `http://localhost:3000`. `vercel dev` descarga el entorno Development automáticamente.
+4. En Supabase dev, verificá que el bucket `disenos` permita PNG, JPEG y WEBP sin cambiar el límite de tamaño.
+5. Probá al menos: un diseño con un logo, cuatro logos PNG/JPG/WEBP, cinco logos visibles bloqueados, logo oculto y duplicado, logo mayor a 10 MB, posición del captcha y links del mail.
+
+Las claves de prueba de Turnstile sólo funcionan entre sí y no deben llegar a Production. Para Preview, preferí un widget real asociado a un hostname estable; usá claves de prueba sólo en previews internos donde se acepte el captcha deshabilitado. `npm run dev` y `npm run preview` sólo sirven el frontend; usá `npm run dev:full` o un Preview de Vercel para probar `/api`.
+
+Si una corrida anterior falló con `EPERM: operation not permitted, symlink`, cerrá las terminales, borrá `%LOCALAPPDATA%\com.vercel.cli\Cache\builders-vlt` y volvé a ejecutar `npm run dev:full`. `npx vercel dev` directo sigue requiriendo Developer Mode en Windows.
+
 ## Pruebas y calidad
 
 - Los tests usan Vitest y viven junto a los módulos que prueban como `src/**/*.test.ts(x)`.
 - Los tests que dependen del DOM optan por jsdom con un comentario `// @vitest-environment jsdom` al inicio del archivo.
 - Supabase se desactiva durante los tests para que el resultado sea determinista aunque exista `.env.local`.
-- GitHub Actions ejecuta lint, typecheck, tests y build en pushes y pull requests a `main` y `develop`.
+- GitHub Actions ejecuta auditoría de dependencias, lint, typecheck, tests y build en pushes y pull requests a `main` y `develop`.
 - Antes de dar un cambio por terminado, ejecutá:
 
 ```bash
@@ -210,13 +253,16 @@ npx tsc -b
 npm run lint
 npm test
 npm run build
+npm audit --omit=dev --audit-level=high
 ```
 
 ## Despliegue
 
 Es una single-page application. El host debe redirigir las rutas desconocidas a `index.html` para que `/admin` no devuelva un 404 del servidor.
 
-La configuración de Vercel está incluida en `vercel.json`. Importá el repositorio en Vercel, mantené la configuración detectada de Vite (`npm run build`, output `dist`) y agregá las variables de entorno en Production y Preview si hacen falta.
+La configuración de Vercel está incluida en `vercel.json`. Importá el repositorio en Vercel, mantené la configuración detectada de Vite (`npm run build`, output `dist`) y configurá cada entorno por separado: Production, Preview y Development. El rewrite SPA omite rutas de API, módulos internos de Vite, código fuente y archivos, para que tanto producción como el desarrollo local full-stack sirvan los assets correctamente.
+
+Los valores de Turnstile son por entorno. La site key pública se incluye en el build; el secreto queda del lado del servidor. No copies el par de prueba de Development ni el par de Production en Preview.
 
 Para la redirección de autenticación de Supabase, configurá la URL desplegada como **Site URL** en el dashboard de Supabase.
 

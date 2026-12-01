@@ -17,6 +17,7 @@ function attachmentValue(overrides: Partial<DesignAttachmentValue> = {}): Design
     {
       url: 'https://supabase.test/sign/diseno-abc.png?t=firma',
       previewUrl: 'blob:preview',
+      logos: [],
     },
   ]
   return {
@@ -200,6 +201,35 @@ describe('Contact', () => {
     const body = JSON.parse(fetchMock.mock.calls[0][1]?.body as string) as { message: string }
     expect(body.message).toContain('20 remeras')
     expect(body.message).toContain('Mi diseño 1: https://supabase.test/sign/diseno-abc.png?t=firma')
+  })
+
+  it('agrega los enlaces de los logos originales al mensaje', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      json: async () => ({ success: true }),
+    } as unknown as Response)
+    vi.stubGlobal('fetch', fetchMock)
+
+    renderContact(
+      attachmentValue({
+        attachments: [
+          {
+            url: 'https://supabase.test/sign/diseno-abc.png?t=firma',
+            previewUrl: 'blob:preview',
+            logos: [{ url: 'https://supabase.test/sign/logo.jpg?t=firma', name: 'marca' }],
+          },
+        ],
+      }),
+    )
+
+    await fillForm('20 remeras')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar consulta' }))
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+
+    const body = JSON.parse(fetchMock.mock.calls[0][1]?.body as string) as { message: string }
+    expect(body.message).toContain('Logo 1 (marca): https://supabase.test/sign/logo.jpg?t=firma')
+    expect(screen.queryByText('marca')).toBeNull()
   })
 
   it('limpia los adjuntos al enviar con éxito', async () => {

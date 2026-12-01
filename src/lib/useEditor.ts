@@ -26,7 +26,13 @@ export function useEditor(
   )
 
   const addImageLayer = useCallback(
-    (input: { src: string; naturalWidth: number; naturalHeight: number; name?: string }) => {
+    (input: {
+      src: string
+      originalSrc?: string
+      naturalWidth: number
+      naturalHeight: number
+      name?: string
+    }) => {
       if (layers.length >= MAX_LAYERS) return false
 
       const maxWidth = productWidth * INITIAL_LOGO_WIDTH_RATIO
@@ -47,6 +53,7 @@ export function useEditor(
         visible: true,
         locked: false,
         src: input.src,
+        originalSrc: input.originalSrc,
         naturalWidth: input.naturalWidth,
         naturalHeight: input.naturalHeight,
         filters: { ...DEFAULT_FILTERS },

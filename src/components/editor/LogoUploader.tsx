@@ -1,10 +1,12 @@
 import { useRef, useState } from 'react'
+import { MAX_LOGO_BYTES } from '../../lib/attachmentLimits'
 import { isSupportedImageType, prepareLogoFile } from '../../lib/images'
 import { putLogoBlob } from '../../lib/storage'
 
 type Props = {
   onAdd: (input: {
     src: string
+    originalSrc: string
     naturalWidth: number
     naturalHeight: number
     name: string
@@ -39,10 +41,16 @@ export function LogoUploader({ onAdd, remaining, onLimitReached }: Props) {
         if (!isSupportedImageType(file)) {
           throw new Error(`"${file.name}" no es un formato válido. Usá PNG, JPG o WEBP.`)
         }
+        if (file.size > MAX_LOGO_BYTES) {
+          throw new Error(`"${file.name}" supera el límite de 10 MB.`)
+        }
         const { blob, width, height } = await prepareLogoFile(file)
+        const src = await putLogoBlob(blob)
+        const originalSrc = blob === file ? src : await putLogoBlob(file)
         // El src que viaja a la capa es la clave persistente, no una object URL.
         await onAdd({
-          src: await putLogoBlob(blob),
+          src,
+          originalSrc,
           naturalWidth: width,
           naturalHeight: height,
           name: file.name.replace(/\.[^.]+$/, ''),

@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type Konva from 'konva'
 import { useAuth } from '../../admin/useAuth'
 import { useContent } from '../../content/ContentProvider'
+import { MAX_ATTACHED_LOGOS } from '../../lib/attachmentLimits'
 import { ZOOM_MIN, clampZoom, computeCanvasMetrics } from '../../lib/canvasMetrics'
+import { collectVisibleLogoBlobs, countVisibleLogos } from '../../lib/designLogos'
 import { exportDesign, renderDesignBlob } from '../../lib/exportImage'
 import { TURNSTILE_SITE_KEY, isSupabaseConfigured } from '../../lib/env'
 import { scrollToId } from '../../lib/scrollToId'
@@ -265,6 +267,15 @@ export function EditorSection() {
   const handleAttach = useCallback(async () => {
     const stage = stageRef.current
     if (!stage || !product) return
+
+    const logoCount = countVisibleLogos(editor.layers)
+    if (logoCount > MAX_ATTACHED_LOGOS) {
+      attachment.fail(
+        `El diseño usa ${logoCount} logos visibles. El máximo para adjuntar es ${MAX_ATTACHED_LOGOS}. Ocultá o eliminá los que no necesites.`,
+      )
+      return
+    }
+
     attachment.beginVerify()
     try {
       const token = await executeTurnstile()
@@ -278,9 +289,10 @@ export function EditorSection() {
               offsetY: metrics.offsetY,
             },
             product,
-            { scale: 3, format: 'png' },
+            { scale: 1, format: 'png' },
           )
-          return blob
+          const logos = await collectVisibleLogoBlobs(editor.layers)
+          return { design: blob, logos }
         },
         token,
         designSnapshot,
@@ -292,7 +304,7 @@ export function EditorSection() {
           : 'No se pudo verificar que seas humano. Probá de nuevo.',
       )
     }
-  }, [attachment, designSnapshot, executeTurnstile, metrics, product])
+  }, [attachment, designSnapshot, editor.layers, executeTurnstile, metrics, product])
 
   const handleDownload = useCallback(async () => {
     const stage = stageRef.current
@@ -606,11 +618,20 @@ export function EditorSection() {
                   isExporting={exporting}
                 />
 
-                <div ref={turnstileRef} className="mt-2 flex justify-end" />
+                <div
+                  ref={turnstileRef}
+                  className="fixed right-4 bottom-20 z-50 sm:right-6 sm:bottom-24"
+                />
 
                 {isSupabaseConfigured() && TURNSTILE_SITE_KEY.length > 0 && turnstileError && (
                   <p role="alert" className="mt-2 text-[11px] text-brand-pink">
                     {turnstileError}
+                  </p>
+                )}
+
+                {attachment.status === 'error' && attachment.error && (
+                  <p role="alert" className="mt-2 text-[11px] text-brand-pink">
+                    {attachment.error}
                   </p>
                 )}
 

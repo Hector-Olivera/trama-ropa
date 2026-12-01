@@ -71,4 +71,21 @@ describe('useEditor', () => {
 
     expect(result.current.layers.map((layer) => layer.name)).toEqual(['mi-logo', 'Logo'])
   })
+
+  it('persiste la referencia al logo original', () => {
+    const { result } = renderHook(() => useEditor(1000, 1000))
+
+    act(() => {
+      result.current.addImageLayer({
+        ...imageInput,
+        originalSrc: 'trama:blob:original',
+        name: 'mi-logo',
+      })
+    })
+
+    expect(result.current.layers[0]).toMatchObject({
+      src: 'trama:blob:x',
+      originalSrc: 'trama:blob:original',
+    })
+  })
 })

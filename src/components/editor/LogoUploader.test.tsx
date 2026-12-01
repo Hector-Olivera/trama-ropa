@@ -47,7 +47,9 @@ describe('LogoUploader', () => {
       width: 100,
       height: 100,
     })
-    vi.mocked(putLogoBlob).mockResolvedValue('trama:blob:test')
+    vi.mocked(putLogoBlob).mockImplementation(async (blob) =>
+      blob instanceof File ? 'trama:blob:original' : 'trama:blob:optimizado',
+    )
 
     const onAdd = vi.fn()
     const onLimitReached = vi.fn()
@@ -59,7 +61,8 @@ describe('LogoUploader', () => {
 
     await waitFor(() => expect(onAdd).toHaveBeenCalledTimes(1))
     expect(onAdd).toHaveBeenCalledWith({
-      src: 'trama:blob:test',
+      src: 'trama:blob:optimizado',
+      originalSrc: 'trama:blob:original',
       naturalWidth: 100,
       naturalHeight: 100,
       name: 'mi-logo',
@@ -73,7 +76,9 @@ describe('LogoUploader', () => {
       width: 100,
       height: 100,
     })
-    vi.mocked(putLogoBlob).mockResolvedValue('trama:blob:test')
+    vi.mocked(putLogoBlob).mockImplementation(async (blob) =>
+      blob instanceof File ? 'trama:blob:original' : 'trama:blob:optimizado',
+    )
 
     const onAdd = vi.fn()
     const onLimitReached = vi.fn()
@@ -85,6 +90,32 @@ describe('LogoUploader', () => {
 
     await waitFor(() => expect(onAdd).toHaveBeenCalledTimes(2))
     expect(onLimitReached).not.toHaveBeenCalled()
-    expect(onAdd).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'dos' }))
+    expect(onAdd).toHaveBeenLastCalledWith(
+      expect.objectContaining({ name: 'dos', originalSrc: 'trama:blob:original' }),
+    )
+  })
+
+  it('reutiliza el mismo blob si el PNG ya es el original', async () => {
+    const original = file('logo.png')
+    vi.mocked(prepareLogoFile).mockResolvedValue({
+      blob: original,
+      width: 100,
+      height: 100,
+    })
+    vi.mocked(putLogoBlob).mockResolvedValue('trama:blob:unico')
+
+    const onAdd = vi.fn()
+    const onLimitReached = vi.fn()
+    render(<LogoUploader onAdd={onAdd} remaining={1} onLimitReached={onLimitReached} />)
+
+    fireEvent.drop(screen.getByRole('button', { name: 'Subir logo' }), {
+      dataTransfer: { files: [original] },
+    })
+
+    await waitFor(() => expect(onAdd).toHaveBeenCalledTimes(1))
+    expect(putLogoBlob).toHaveBeenCalledTimes(1)
+    expect(onAdd).toHaveBeenCalledWith(
+      expect.objectContaining({ src: 'trama:blob:unico', originalSrc: 'trama:blob:unico' }),
+    )
   })
 })

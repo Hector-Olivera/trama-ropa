@@ -88,6 +88,12 @@ export async function putLogoBlob(blob: Blob): Promise<string> {
   return `${BLOB_PREFIX}${id}`
 }
 
+export async function getBlobByRef(src: string): Promise<Blob | null> {
+  if (!isBlobRef(src)) return null
+  const blob = await get<Blob>(src.slice(BLOB_PREFIX.length))
+  return blob instanceof Blob ? blob : null
+}
+
 const objectUrlCache = new Map<string, string>()
 
 /** Convierte una clave persistente en una object URL, con cache. */

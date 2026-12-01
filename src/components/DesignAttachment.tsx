@@ -1,8 +1,15 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
+import { MAX_DESIGN_ATTACHMENTS } from '../lib/attachmentLimits'
+import type { LogoUpload } from '../lib/designLogos'
 import { uploadDesign } from '../lib/designUpload'
 
-export type Attachment = { url: string; previewUrl: string; signature?: string }
+export type Attachment = {
+  url: string
+  previewUrl: string
+  signature?: string
+  logos: { url: string; name: string }[]
+}
 
 export type AttachmentStatus =
   | 'idle'
@@ -12,11 +19,20 @@ export type AttachmentStatus =
   | 'ready'
   | 'error'
 
+export type AttachmentInput = {
+  design: Blob
+  logos: LogoUpload[]
+}
+
 export type DesignAttachmentValue = {
   attachments: Attachment[]
   status: AttachmentStatus
   error: string | null
-  attach: (render: () => Promise<Blob>, turnstileToken: string, signature?: string) => Promise<void>
+  attach: (
+    prepare: () => Promise<AttachmentInput>,
+    turnstileToken: string,
+    signature?: string,
+  ) => Promise<void>
   beginVerify: () => void
   fail: (message: string) => void
   clear: () => void
@@ -70,7 +86,11 @@ export function DesignAttachmentProvider({ children }: { children: ReactNode }) 
   }, [])
 
   const attach = useCallback(
-    async (render: () => Promise<Blob>, turnstileToken: string, signature?: string) => {
+    async (
+      prepare: () => Promise<AttachmentInput>,
+      turnstileToken: string,
+      signature?: string,
+    ) => {
       if (signature) {
         const exists = attachments.some((item) => item.signature === signature)
         if (exists) {
@@ -79,7 +99,7 @@ export function DesignAttachmentProvider({ children }: { children: ReactNode }) 
           return
         }
       }
-      if (attachments.length >= 2) {
+      if (attachments.length >= MAX_DESIGN_ATTACHMENTS) {
         setStatus('ready')
         return
       }
@@ -87,17 +107,20 @@ export function DesignAttachmentProvider({ children }: { children: ReactNode }) 
       setStatus('rendering')
       setError(null)
       try {
-        const blob = await render()
+        const input = await prepare()
         setStatus('uploading')
-        const url = await uploadDesign(blob, turnstileToken)
+        const uploaded = await uploadDesign(input.design, input.logos, turnstileToken)
 
-        const previewUrl = URL.createObjectURL(blob)
+        const previewUrl = URL.createObjectURL(input.design)
         previewUrlRef.current.push(previewUrl)
 
         setAttachments((current) => {
-          if (current.length >= 2) return current
+          if (current.length >= MAX_DESIGN_ATTACHMENTS) return current
           if (signature && current.some((item) => item.signature === signature)) return current
-          return [...current, { url, previewUrl, signature }]
+          return [
+            ...current,
+            { url: uploaded.url, previewUrl, signature, logos: uploaded.logos },
+          ]
         })
         setStatus('ready')
       } catch (cause) {

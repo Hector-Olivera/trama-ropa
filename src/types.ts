@@ -47,6 +47,8 @@ export type ImageLayer = LayerBase & {
   type: 'image'
   /** Object URL o data URL. El Blob vive en IndexedDB (ver storage.ts). */
   src: string
+  /** Archivo original subido por el usuario, sin optimizar. */
+  originalSrc?: string
   naturalWidth: number
   naturalHeight: number
   filters: FilterState

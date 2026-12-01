@@ -57,7 +57,13 @@ export function Contact() {
       const payload = Object.fromEntries(formData.entries())
       if (attachments.length > 0) {
         const links = attachments
-          .map((attachment, index) => `Mi diseño ${index + 1}: ${attachment.url}`)
+          .flatMap((attachment, index) => {
+            const lines = [`Mi diseño ${index + 1}: ${attachment.url}`]
+            for (const [logoIndex, logo] of attachment.logos.entries()) {
+              lines.push(`Logo ${logoIndex + 1} (${logo.name}): ${logo.url}`)
+            }
+            return lines
+          })
           .join('\n')
         payload.message = `${String(payload.message ?? '')}\n\n${links}`
       }

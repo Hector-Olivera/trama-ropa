@@ -71,7 +71,13 @@ export function useContent(): ContentContextValue {
 function ContentSplash() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-brand-black">
-      <p className="text-xs font-bold uppercase tracking-widest text-brand-cyan">Cargando...</p>
+      <img
+        src="/brand/logo-mark.png"
+        alt="Trama"
+        width={512}
+        height={512}
+        className="h-16 w-16"
+      />
     </div>
   )
 }
